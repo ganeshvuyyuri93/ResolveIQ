@@ -1,0 +1,39 @@
+{
+  "reference": "INC-2041",
+  "role": "history",
+  "description": "SYNTHETIC. SQL Server replication failure. Seeded with an initial (wrong) root cause and then a human correction. Only the corrected version (v2) may be treated as current; v1 must appear as superseded.",
+  "title": "Replication agent fails: database not enabled for publication",
+  "application": "ReportingSync",
+  "environment": "Staging",
+  "platform": "SQL Server 2019 CU22 on Windows Server 2019 (SQL-STG-02)",
+  "component": "replication",
+  "occurredAtUtc": "2025-05-02T22:05:00Z",
+  "logText": "2025-05-02 22:05:14 [ERR] Snapshot Agent failed for publication 'pub_Reporting'\nMicrosoft.Data.SqlClient.SqlException (0x80131904): This database is not enabled for publication.\nError Number: 14013, State: 1, Class: 16\n   at ReportingSync.Replication.PublicationManager.StartSnapshot(String publication)\n   at ReportingSync.Jobs.NightlySync.Run()\n2025-05-02 22:05:14 [INF] Distributor=SQL-STG-02 Publisher=SQL-STG-02 Database=ReportingDb (restored from backup at 21:40)\n2025-05-02 22:05:45 [ERR] Replication agent retry 3/3 failed with the same error.",
+  "feedback": [
+    {
+      "outcome": "Worked",
+      "verifiedByHuman": true,
+      "rootCause": "Network latency between publisher and distributor caused the snapshot agent to time out.",
+      "resolution": "Increased the replication agent QueryTimeout to 1800 seconds.",
+      "attemptedSteps": [
+        { "description": "Increase the replication agent QueryTimeout", "outcome": "Worked" }
+      ],
+      "environmentNotes": "Initial assessment during the night shift."
+    },
+    {
+      "outcome": "Worked",
+      "verifiedByHuman": true,
+      "rootCause": "Replication prerequisite missing: ReportingDb was restored from backup, which cleared the 'publish' database option, so the database was no longer enabled for publication.",
+      "resolution": "Re-enabled publishing with sp_replicationdboption @dbname='ReportingDb', @optname='publish', @value='true', re-created the publication from the saved script and re-ran the snapshot agent.",
+      "attemptedSteps": [
+        { "description": "Increase the replication agent QueryTimeout", "outcome": "Failed" },
+        { "description": "Check sys.databases is_published flag for ReportingDb", "outcome": "Useful" },
+        { "description": "Re-enable publishing with sp_replicationdboption and re-create the publication", "outcome": "Worked" }
+      ],
+      "environmentNotes": "Correction: the timeout change did not help; error 14013 recurred until publishing was re-enabled."
+    }
+  ],
+  "expected": {
+    "rootCauseKeywords": ["publication", "publish", "prerequisite"]
+  }
+}

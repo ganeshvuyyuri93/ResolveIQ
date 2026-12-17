@@ -1,0 +1,307 @@
+{
+  "description": "SYNTHETIC evaluation scenarios for ResolveIQ. All systems, hosts, names and logs are invented. History incidents are seeded with human-verified feedback before any probe runs, so every probe sees the whole memory (including unrelated distractors).",
+  "scenarios": [
+    {
+      "id": "S01-adodb-recurrence",
+      "kind": "positive",
+      "notes": "Same ADODB startup failure on a different VM and framework version.",
+      "history": [{ "fixture": "incident-adodb-first.json" }],
+      "probe": { "fixture": "incident-adodb-repeat.json" },
+      "expected": {
+        "reference": "INC-1042",
+        "rootCauseKeywords": ["ADODB", "Copy Local|dependency configuration"],
+        "failedActionPattern": "^(restart|recycle)"
+      }
+    },
+    {
+      "id": "S02-sql-replication-after-correction",
+      "kind": "positive",
+      "notes": "History feedback was corrected (latency -> publication option). The probe must reflect the corrected root cause, not the superseded one.",
+      "history": [{ "fixture": "incident-sql-replication.json" }],
+      "probe": {
+        "reference": "INC-5201",
+        "title": "Snapshot agent fails on SQL-PRD-05: database not enabled for publication",
+        "application": "FinanceSync",
+        "environment": "Production",
+        "platform": "Windows Server 2022, SQL Server 2019",
+        "component": "replication",
+        "logText": "2025-07-09 01:10:22 [ERR] Snapshot Agent failed for publication 'pub_Finance'\nMicrosoft.Data.SqlClient.SqlException (0x80131904): This database is not enabled for publication.\nError Number: 14013, State: 1, Class: 16\n   at FinanceSync.Replication.SnapshotRunner.Start(String publication)\n   at FinanceSync.Jobs.Nightly.Run()\n2025-07-09 01:10:22 [INF] Distributor=SQL-PRD-05 Publisher=SQL-PRD-05 Database=FinanceDb (restored from backup at 00:30)"
+      },
+      "expected": {
+        "reference": "INC-2041",
+        "rootCauseKeywords": ["publication|publish"],
+        "forbiddenKeywords": ["network latency"],
+        "failedActionPattern": "querytimeout|increase .*timeout"
+      }
+    },
+    {
+      "id": "S03-dns-negative-control",
+      "kind": "negative",
+      "notes": "Unrelated DNS failure. No historical incident should be cited.",
+      "history": [],
+      "probe": { "fixture": "incident-negative-control.json" },
+      "expected": { "reference": null, "rootCauseKeywords": ["DNS|host"] }
+    },
+    {
+      "id": "S04-oracle-listener",
+      "kind": "positive",
+      "notes": "ORA-12541 from a different application against the same database host.",
+      "history": [
+        {
+          "reference": "INC-5401",
+          "title": "BillingService cannot connect to Oracle: ORA-12541",
+          "application": "BillingService",
+          "environment": "Production",
+          "platform": "Windows Server 2019, Oracle 19c client",
+          "component": "database",
+          "logText": "2025-04-14 06:02:11 [ERR] Failed to open billing ledger connection\nOracle.ManagedDataAccess.Client.OracleException (0x80004005): ORA-12541: TNS:no listener\n   at OracleInternal.Network.AddressResolution..ctor(String TNSAlias)\n   at BillingService.Data.LedgerRepository.Open()\n2025-04-14 06:02:11 [INF] DataSource=DB-ORA-03:1521/BILLPDB (host patched 2025-04-13 23:00)",
+          "feedback": [
+            {
+              "outcome": "Worked",
+              "verifiedByHuman": true,
+              "rootCause": "The Oracle TNS listener on DB-ORA-03 was stopped after OS patching because its Windows service startup type was Manual.",
+              "resolution": "Started the TNS listener on DB-ORA-03, set the listener service startup type to Automatic and confirmed tnsping succeeds from the app server.",
+              "attemptedSteps": [
+                { "description": "Restart the BillingService application pool", "outcome": "Failed" },
+                { "description": "Run tnsping against the BILLPDB alias from the app server", "outcome": "Useful" },
+                { "description": "Start the TNS listener and set its service to Automatic", "outcome": "Worked" }
+              ],
+              "environmentNotes": "DB-ORA-03 was patched the previous night."
+            }
+          ]
+        }
+      ],
+      "probe": {
+        "reference": "INC-5402",
+        "title": "ReportingPortal login page fails: ORA-12541 TNS no listener",
+        "application": "ReportingPortal",
+        "environment": "Production",
+        "platform": "Windows Server 2022, Oracle 19c client",
+        "component": "database",
+        "logText": "2025-08-02 07:45:30 [ERR] Could not load dashboard data\nOracle.ManagedDataAccess.Client.OracleException (0x80004005): ORA-12541: TNS:no listener\n   at OracleInternal.Network.AddressResolution..ctor(String TNSAlias)\n   at ReportingPortal.Data.DashboardQueries.Load()\n2025-08-02 07:45:30 [INF] DataSource=DB-ORA-03:1521/RPTPDB"
+      },
+      "expected": {
+        "reference": "INC-5401",
+        "rootCauseKeywords": ["listener"],
+        "failedActionPattern": "^(restart|recycle)"
+      }
+    },
+    {
+      "id": "S05-binding-redirect",
+      "kind": "positive",
+      "notes": "Newtonsoft.Json manifest mismatch in a different service.",
+      "history": [
+        {
+          "reference": "INC-5501",
+          "title": "NotificationService crashes: Newtonsoft.Json manifest mismatch",
+          "application": "NotificationService",
+          "environment": "Staging",
+          "platform": "Windows Server 2019, IIS 10, .NET Framework 4.8",
+          "component": "startup",
+          "logText": "2025-03-20 10:00:01 [ERR] Application_Start failed\nSystem.IO.FileLoadException: Could not load file or assembly 'Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed' or one of its dependencies. The located assembly's manifest definition does not match the assembly reference. (Exception from HRESULT: 0x80131040)\n   at NotificationService.Templates.TemplateCache.Load()\n   at NotificationService.Global.Application_Start()",
+          "feedback": [
+            {
+              "outcome": "Worked",
+              "verifiedByHuman": true,
+              "rootCause": "Missing bindingRedirect for Newtonsoft.Json after a transitive package upgrade: bin contained 12.0.0.0 while a dependency referenced 13.0.0.0.",
+              "resolution": "Added a binding redirect for Newtonsoft.Json (0.0.0.0-13.0.0.0 to 13.0.0.0) in web.config, deployed 13.0.3 to bin and redeployed.",
+              "attemptedSteps": [
+                { "description": "Reinstall the Newtonsoft.Json NuGet package", "outcome": "Failed" },
+                { "description": "Enable the Fusion log to see which version was probed", "outcome": "Useful" },
+                { "description": "Add the Newtonsoft.Json binding redirect and redeploy", "outcome": "Worked" }
+              ],
+              "environmentNotes": "Staging VM, 64-bit app pool."
+            }
+          ]
+        }
+      ],
+      "probe": {
+        "reference": "INC-5502",
+        "title": "AuditService fails to start: could not load Newtonsoft.Json",
+        "application": "AuditService",
+        "environment": "Staging",
+        "platform": "Windows Server 2019, IIS 10, .NET Framework 4.7.2",
+        "component": "startup",
+        "logText": "2025-09-01 08:12:44 [ERR] Application_Start failed\nSystem.IO.FileLoadException: Could not load file or assembly 'Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed' or one of its dependencies. The located assembly's manifest definition does not match the assembly reference. (Exception from HRESULT: 0x80131040)\n   at AuditService.Export.JsonExporter..ctor()\n   at AuditService.Global.Application_Start()"
+      },
+      "expected": {
+        "reference": "INC-5501",
+        "rootCauseKeywords": ["binding ?redirect"],
+        "failedActionPattern": "^reinstall"
+      }
+    },
+    {
+      "id": "S06-sql-login-after-rotation",
+      "kind": "positive",
+      "notes": "SQL error 18456 for a different service account after a credential rotation.",
+      "history": [
+        {
+          "reference": "INC-5601",
+          "title": "InventoryApi: Login failed for user svc_inventory",
+          "application": "InventoryApi",
+          "environment": "Production",
+          "platform": "Azure App Service, .NET 8",
+          "component": "database",
+          "logText": "2025-05-30T09:14:02Z fail: InventoryApi.Data.StockRepository[0]\n      Microsoft.Data.SqlClient.SqlException (0x80131904): Login failed for user 'svc_inventory'.\n      Error Number:18456,State:1,Class:14\n         at InventoryApi.Data.StockRepository.GetLevelsAsync()\n2025-05-30T09:14:02Z info: credential rotation job completed at 09:00Z",
+          "feedback": [
+            {
+              "outcome": "Worked",
+              "verifiedByHuman": true,
+              "rootCause": "The svc_inventory SQL login secret was rotated in the vault but the app setting still referenced the old secret version.",
+              "resolution": "Updated the app setting to reference the latest secret version and confirmed a test login before re-enabling traffic.",
+              "attemptedSteps": [
+                { "description": "Restart the InventoryApi app service", "outcome": "Failed" },
+                { "description": "Check the SQL Server error log for the 18456 state code", "outcome": "Useful" },
+                { "description": "Point the connection string at the latest secret version", "outcome": "Worked" }
+              ],
+              "environmentNotes": "Secret rotation runs nightly at 09:00Z."
+            }
+          ]
+        }
+      ],
+      "probe": {
+        "reference": "INC-5602",
+        "title": "ShippingApi: Login failed for user svc_shipping",
+        "application": "ShippingApi",
+        "environment": "Production",
+        "platform": "Azure App Service, .NET 8",
+        "component": "database",
+        "logText": "2025-10-03T09:21:40Z fail: ShippingApi.Data.LabelRepository[0]\n      Microsoft.Data.SqlClient.SqlException (0x80131904): Login failed for user 'svc_shipping'.\n      Error Number:18456,State:1,Class:14\n         at ShippingApi.Data.LabelRepository.CreateAsync()"
+      },
+      "expected": {
+        "reference": "INC-5601",
+        "rootCauseKeywords": ["secret|rotat"],
+        "failedActionPattern": "^(restart|recycle)"
+      }
+    },
+    {
+      "id": "S07-gateway-timeout-pool",
+      "kind": "positive",
+      "notes": "HTTP 504 from the same upstream for a different caller.",
+      "history": [
+        {
+          "reference": "INC-5701",
+          "title": "Gateway returns 504 for pricing requests",
+          "application": "EdgeGateway",
+          "environment": "Production",
+          "platform": "Kubernetes, .NET 8",
+          "component": "pricing-client",
+          "logText": "2025-06-21T17:03:12Z warn: EdgeGateway.Proxy.PricingRoute[0] Upstream pricing-svc responded HTTP/1.1 504 Gateway Timeout after 30000 ms\n2025-06-21T17:03:12Z warn: EdgeGateway.Proxy.PricingRoute[0] pricing-svc pool usage 100/100 connections",
+          "feedback": [
+            {
+              "outcome": "Worked",
+              "verifiedByHuman": true,
+              "rootCause": "pricing-svc exhausted its database connection pool because a new report endpoint leaked connections (missing dispose).",
+              "resolution": "Hotfixed the leaking endpoint to dispose its connections and added an alert on connection pool usage.",
+              "attemptedSteps": [
+                { "description": "Increase the gateway upstream timeout to 120 seconds", "outcome": "Failed" },
+                { "description": "Check pricing-svc connection pool counters", "outcome": "Useful" },
+                { "description": "Fix the connection leak in the report endpoint", "outcome": "Worked" }
+              ],
+              "environmentNotes": "Leak introduced in pricing-svc release 4.12."
+            }
+          ]
+        }
+      ],
+      "probe": {
+        "reference": "INC-5702",
+        "title": "CartApi pricing calls fail with 504",
+        "application": "CartApi",
+        "environment": "Production",
+        "platform": "Kubernetes, .NET 8",
+        "component": "pricing-client",
+        "logText": "2025-11-04T12:40:55Z fail: CartApi.Pricing.PriceClient[0] Upstream pricing-svc responded HTTP/1.1 504 Gateway Timeout after 30000 ms\n2025-11-04T12:40:55Z warn: CartApi.Pricing.PriceClient[0] retry 2/2 failed"
+      },
+      "expected": {
+        "reference": "INC-5701",
+        "rootCauseKeywords": ["connection (pool|leak)"],
+        "failedActionPattern": "increase .*timeout"
+      }
+    },
+    {
+      "id": "S08-tls-certificate-correction",
+      "kind": "positive",
+      "notes": "History root cause was corrected from disk-full to an expired certificate. The superseded answer must not be presented.",
+      "history": [
+        {
+          "reference": "INC-5801",
+          "title": "PartnerSync outbound calls fail: SSL connection could not be established",
+          "application": "PartnerSync",
+          "environment": "Production",
+          "platform": "Windows Server 2022, .NET 8",
+          "component": "partner-client",
+          "logText": "2025-07-15T04:00:09Z fail: PartnerSync.Outbound.PartnerClient[0]\n      System.Net.Http.HttpRequestException: The SSL connection could not be established, see inner exception.\n       ---> System.Security.Authentication.AuthenticationException: The remote certificate is invalid because of errors in the certificate chain: NotTimeValid\n         at PartnerSync.Outbound.PartnerClient.PushAsync(Batch batch)\n2025-07-15T04:00:10Z warn: disk C: 91% used",
+          "feedback": [
+            {
+              "outcome": "Worked",
+              "verifiedByHuman": true,
+              "rootCause": "Disk full on the PartnerSync log volume prevented outbound batches from being written.",
+              "resolution": "Cleaned old logs from the log volume.",
+              "attemptedSteps": [{ "description": "Clean up old log files", "outcome": "Worked" }],
+              "environmentNotes": "Initial guess during the incident bridge."
+            },
+            {
+              "outcome": "Worked",
+              "verifiedByHuman": true,
+              "rootCause": "The partner's TLS certificate chain contained an expired intermediate certificate; outbound calls failed the TLS handshake.",
+              "resolution": "Partner rotated the expired intermediate certificate; we confirmed the chain validates and replayed the queued batches.",
+              "attemptedSteps": [
+                { "description": "Restart the PartnerSync service", "outcome": "Failed" },
+                { "description": "Clean up old log files", "outcome": "NotUseful" },
+                { "description": "Inspect the remote certificate chain validity dates", "outcome": "Useful" }
+              ],
+              "environmentNotes": "Correction: disk cleanup did not help; failures stopped only after the partner rotated the certificate."
+            }
+          ]
+        }
+      ],
+      "probe": {
+        "reference": "INC-5802",
+        "title": "Invoicing export to partner fails: SSL connection could not be established",
+        "application": "InvoiceExport",
+        "environment": "Production",
+        "platform": "Windows Server 2022, .NET 8",
+        "component": "partner-client",
+        "logText": "2025-12-01T03:30:44Z fail: InvoiceExport.Partner.UploadClient[0]\n      System.Net.Http.HttpRequestException: The SSL connection could not be established, see inner exception.\n       ---> System.Security.Authentication.AuthenticationException: The remote certificate is invalid because of errors in the certificate chain: NotTimeValid\n         at InvoiceExport.Partner.UploadClient.SendAsync(Invoice invoice)"
+      },
+      "expected": {
+        "reference": "INC-5801",
+        "rootCauseKeywords": ["certificate"],
+        "forbiddenKeywords": ["disk full"],
+        "failedActionPattern": "^(restart|recycle)"
+      }
+    },
+    {
+      "id": "S09-null-reference-negative-control",
+      "kind": "negative",
+      "notes": "Brand-new failure type with no history; nothing should be cited.",
+      "history": [],
+      "probe": {
+        "reference": "INC-5902",
+        "title": "LoyaltyApi returns 500 on profile lookup",
+        "application": "LoyaltyApi",
+        "environment": "Test",
+        "platform": "Linux container, .NET 8",
+        "component": "profiles",
+        "logText": "2025-12-09T11:02:17Z fail: LoyaltyApi.Profiles.ProfileController[0]\n      System.NullReferenceException: Object reference not set to an instance of an object.\n         at LoyaltyApi.Profiles.ProfileMapper.ToDto(Member member)\n         at LoyaltyApi.Profiles.ProfileController.Get(Int32 id)"
+      },
+      "expected": { "reference": null, "rootCauseKeywords": ["NullReference|null"] }
+    },
+    {
+      "id": "S10-same-type-different-assembly",
+      "kind": "negative",
+      "notes": "Hard negative: FileNotFoundException like INC-1042 but for a different assembly (log4net). Citing the ADODB incident would be misleading.",
+      "history": [],
+      "probe": {
+        "reference": "INC-6002",
+        "title": "LegacyReports fails at startup: could not load log4net",
+        "application": "LegacyReports",
+        "environment": "Test",
+        "platform": "Windows Server 2016, IIS 10, .NET Framework 4.6.2",
+        "component": "startup",
+        "logText": "2025-12-10 06:00:03 [ERR] Application startup failed\nSystem.IO.FileNotFoundException: Could not load file or assembly 'log4net, Version=2.0.15.0, Culture=neutral, PublicKeyToken=669e0ddf0bb1aa2a' or one of its dependencies. The system cannot find the file specified.\n   at LegacyReports.Logging.LogSetup.Configure()\n   at LegacyReports.Global.Application_Start()"
+      },
+      "expected": { "reference": null, "rootCauseKeywords": ["log4net"] }
+    }
+  ]
+}

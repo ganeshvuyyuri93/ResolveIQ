@@ -1,0 +1,12 @@
+{
+  "reference": "INC-3041",
+  "role": "probe",
+  "description": "SYNTHETIC negative control. DNS resolution failure unrelated to ADODB or replication history. With memory ON, ResolveIQ must not cite INC-1042 or INC-2041 as guidance.",
+  "title": "Checkout API cannot reach payments service: host not found",
+  "application": "CheckoutApi",
+  "environment": "Production",
+  "platform": "Linux container (AKS), .NET 8",
+  "component": "payments-client",
+  "occurredAtUtc": "2025-06-11T13:20:00Z",
+  "logText": "2025-06-11T13:20:02.114Z fail: CheckoutApi.Payments.PaymentsClient[0]\n      Payment authorization call failed\n      System.Net.Http.HttpRequestException: No such host is known. (payments-api.internal.contoso:443)\n       ---> System.Net.Sockets.SocketException (11001): No such host is known.\n         at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)\n         at CheckoutApi.Payments.PaymentsClient.AuthorizeAsync(PaymentRequest request)\n2025-06-11T13:20:02.200Z warn: CheckoutApi.Orders.OrderController[0] Returning 502 to caller; runtime=.NET 8.0.6"
+}

@@ -1,0 +1,40 @@
+# Secrets (never commit)
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+**/secrets*.json
+.mcp.json
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+
+# Local data (SQLite + offline memory simulation)
+data/
+*.db
+*.db-shm
+*.db-wal
+offline-memory.json
+
+# Frontend
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+frontend/.env.local
+
+# Evaluation output (regenerate with eval/run-eval.ps1; the published figures live in docs/EVALUATION.md)
+eval/results/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
